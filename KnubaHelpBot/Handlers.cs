@@ -10,12 +10,46 @@ namespace KnubaHelpBot;
 
 public static class Handlers
 {
+    private static readonly Dictionary<string, Func<ITelegramBotClient, Message, Task>> Commands = new()
+    {
+        ["/start"] = HandleStartAsync,
+        ["Заповнити анкету про допомогу."] = HandleFillHelpFormAsync,
+        ["/getStats"] = HandleSendFormsCsvAsync
+    };
+    
     private static readonly ReplyKeyboardMarkup NoPhotosKeyboard = new ReplyKeyboardMarkup([
         ["Немає фотографій."]
     ])
     {
         ResizeKeyboard = true
     };
+
+    public static async Task HandleIncomingMessageAsync(
+        ITelegramBotClient bot,
+        Message msg
+    )
+    {
+            await using var context = new BotDbContext();
+            var activeForm = await context.HelpForms
+                .FirstOrDefaultAsync(u => u.TelegramId == msg.From!.Id && u.IsActive);
+            
+            if (activeForm is not null)
+            {
+                Console.WriteLine("[DEBUG] Routing to HandleFillHelpFormAsync");
+                await Handlers.HandleFillHelpFormAsync(bot, msg);
+                return;
+            }
+        
+            if (msg.Text != null && Commands.TryGetValue(msg.Text, out var action))
+            {
+                Console.WriteLine($"[DEBUG] Command matched: {msg.Text}");
+                await action(bot, msg);
+                return;
+            }
+
+            Console.WriteLine($"[DEBUG] Unknown command: {msg.Text}");
+            await bot.SendMessage(msg.Chat, "Невідома команда.");
+    }
     
     public static async Task HandleStartAsync(
         ITelegramBotClient bot,
@@ -67,7 +101,11 @@ public static class Handlers
         switch ((FormStepEnum)form!.Step)
         {
             case FormStepEnum.FullName:
-                await bot.SendMessage(userId, "Введіть ваше ПІБ.");
+                await bot.SendMessage(
+                    chatId: msg.Chat.Id,
+                    text: "Введіть ваше ПІБ",
+                    replyMarkup: new ReplyKeyboardRemove()
+                    );
                 form.Step++;
                 break;
             case FormStepEnum.Group:
@@ -146,7 +184,11 @@ public static class Handlers
             form.IsActive = false;
             await db.SaveChangesAsync();
 
-            await bot.SendMessage(userId, "✅ Дякуємо! Ми отримали твоє звернення й скоро зв’яжемось.");
+            await bot.SendMessage(
+                chatId: msg.Chat,
+                text: "✅ Дякуємо! Ми отримали твоє звернення й скоро зв’яжемось.",
+                replyMarkup: new ReplyKeyboardRemove()
+            );
 
             Console.WriteLine($"[HELP FORM] {form.FullName} ({form.Group}): {form.Wishes}");
         }

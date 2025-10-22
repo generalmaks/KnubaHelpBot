@@ -1,9 +1,5 @@
 ﻿using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 
 namespace KnubaHelpBot.Lib;
 

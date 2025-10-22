@@ -1,6 +1,4 @@
 ﻿using KnubaHelpBot;
-using KnubaHelpBot.Database;
-using KnubaHelpBot.Lib;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Telegram.Bot;
@@ -23,7 +21,6 @@ if (string.IsNullOrEmpty(token))
 
 using var cts = new CancellationTokenSource();
 var bot = new TelegramBotClient(token, cancellationToken: cts.Token);
-var context = new BotDbContext();
 
 var commands = new Dictionary<string, Func<Message, Task>>
 {
@@ -46,27 +43,9 @@ async Task OnMessage(Message msg, UpdateType type)
     {
         Console.WriteLine($"[DEBUG] Received message: {msg.Text ?? "(no text)"}");
         Console.WriteLine($"[DEBUG] From user: {msg.From?.Id} (@{msg.From?.Username})");
+        Console.WriteLine($"[DEBUG] At: {DateTime.Now}");
         
-        await using var context = new BotDbContext();
-        var activeForm = await context.HelpForms
-            .FirstOrDefaultAsync(u => u.TelegramId == msg.From!.Id && u.IsActive);
-        
-        if (activeForm is not null)
-        {
-            Console.WriteLine("[DEBUG] Routing to HandleFillHelpFormAsync");
-            await Handlers.HandleFillHelpFormAsync(bot, msg);
-            return;
-        }
-        
-        if (msg.Text != null && commands.TryGetValue(msg.Text, out var action))
-        {
-            Console.WriteLine($"[DEBUG] Command matched: {msg.Text}");
-            await action(msg);
-            return;
-        }
-
-        Console.WriteLine($"[DEBUG] Unknown command: {msg.Text}");
-        await bot.SendMessage(msg.Chat, "Невідома команда.");
+        await Handlers.HandleIncomingMessageAsync(bot, msg);
     }
     catch (Exception ex)
     {
